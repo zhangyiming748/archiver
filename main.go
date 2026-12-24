@@ -14,16 +14,17 @@ import (
 
 // 全局变量定义
 var (
-	version   = "dev"     // 版本号，构建时通过 ldflags 注入
-	buildTime = "unknown" // 构建时间，构建时通过 ldflags 注入
-	gitCommit = "unknown" // Git 提交哈希，构建时通过 ldflags 注入
-	rootDir   string      // 根目录路径，用于指定要处理的文件目录
-	fhd       bool        // FHD 模式标志，启用全高清视频处理
-	force     bool        // 强制覆盖标志，是否覆盖已存在的文件
-	limit     int         // 处理数量限制，0 表示处理所有视频
-	threads   int         // 线程数，用于控制并行处理的线程数量
-	cpuLimit  int         // FFmpeg CPU 线程限制，0 表示不限制（使用所有核心）
-	hevcMode  bool        // HEVC 模式标志，用于 all 命令中替代 mp4 运行 hevc 子命令
+	version          = "dev"     // 版本号，构建时通过 ldflags 注入
+	buildTime        = "unknown" // 构建时间，构建时通过 ldflags 注入
+	gitCommit        = "unknown" // Git 提交哈希，构建时通过 ldflags 注入
+	rootDir          string      // 根目录路径，用于指定要处理的文件目录
+	fhd              bool        // FHD 模式标志，启用全高清视频处理
+	force            bool        // 强制覆盖标志，是否覆盖已存在的文件
+	limit            int         // 处理数量限制，0 表示处理所有视频
+	threads          int         // 线程数，用于控制并行处理的线程数量
+	cpuLimit         int         // FFmpeg CPU 线程限制，0 表示不限制（使用所有核心）
+	hevcMode         bool        // HEVC 模式标志，用于 all 命令中替代 mp4 运行 hevc 子命令
+	interpolate60FPS bool        // 是否将低于 60fps 的视频通过运动补偿插值到 60fps
 )
 
 // ========== 初始化函数 ==========
@@ -65,7 +66,7 @@ func main() {
 		Short: "Convert video files to H265 format",
 		Long:  "Find all video files in the specified directory and convert them to H265 format",
 		Run: func(cmd *cobra.Command, args []string) {
-			code.FindVideoAndCovertImmediately(rootDir, fhd, force, cpuLimit)
+			code.FindVideoAndCovertImmediately(rootDir, fhd, force, cpuLimit, interpolate60FPS)
 			fmt.Printf("Video conversion completed for directory: %s\n", rootDir)
 		},
 	}
@@ -76,7 +77,7 @@ func main() {
 		Short: "Convert video files to H265 MP4 format",
 		Long:  "Find all video files in the specified directory and convert them to H265 MP4 format",
 		Run: func(cmd *cobra.Command, args []string) {
-			code.FindVideoAndCovertMp4Immediately(rootDir, fhd, force, limit)
+			code.FindVideoAndCovertMp4Immediately(rootDir, fhd, force, limit, interpolate60FPS)
 			fmt.Printf("MP4 conversion completed for directory: %s\n", rootDir)
 		},
 	}
@@ -154,13 +155,19 @@ func main() {
 		Use:   "all",
 		Short: "Run video and image conversion together",
 		Long:  "Run MP4 (or HEVC with --hevc) video conversion and image AVIF conversion on the same directory",
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			if hevcMode && interpolate60FPS {
+				return fmt.Errorf("--interpolate60fps is only supported in MP4 mode; remove it or use --hevc=false")
+			}
+			return nil
+		},
 		Run: func(cmd *cobra.Command, args []string) {
 			if hevcMode {
 				fmt.Println("[all] Running HEVC video conversion...")
 				code.FindVideoAndCovertHEVCImmediately(rootDir, fhd, force, limit, cpuLimit)
 			} else {
 				fmt.Println("[all] Running MP4 video conversion...")
-				code.FindVideoAndCovertMp4Immediately(rootDir, fhd, force, limit)
+				code.FindVideoAndCovertMp4Immediately(rootDir, fhd, force, limit, interpolate60FPS)
 			}
 			fmt.Println("[all] Running image AVIF conversion...")
 			code.FindImageAndCovertImmediately(rootDir, threads, limit)
@@ -177,12 +184,14 @@ func main() {
 	videoCmd.Flags().BoolVarP(&fhd, "fhd", "f", false, "Enable FHD mode for video conversion")
 	videoCmd.Flags().BoolVar(&force, "force", false, "Force overwrite existing files")
 	videoCmd.Flags().IntVarP(&cpuLimit, "cpu-limit", "c", 0, "FFmpeg CPU thread limit (0 means no limit, use all cores)")
+	videoCmd.Flags().BoolVar(&interpolate60FPS, "interpolate60fps", false, "Interpolate videos below 60fps to 60fps using motion compensation")
 
 	// mp4 命令参数
 	mp4Cmd.Flags().StringVarP(&rootDir, "dir", "d", ".", "Directory path to search for video files")
 	mp4Cmd.Flags().BoolVarP(&fhd, "fhd", "f", false, "Enable FHD mode for MP4 conversion")
 	mp4Cmd.Flags().BoolVar(&force, "force", false, "Force overwrite existing files")
 	mp4Cmd.Flags().IntVarP(&limit, "limit", "l", 0, "Limit the number of videos to process (0 means process all)")
+	mp4Cmd.Flags().BoolVar(&interpolate60FPS, "interpolate60fps", false, "Interpolate videos below 60fps to 60fps using motion compensation")
 
 	// hevc 命令参数
 	hevcCmd.Flags().StringVarP(&rootDir, "dir", "d", ".", "Directory path to search for video files")
@@ -220,6 +229,7 @@ func main() {
 	allCmd.Flags().IntVarP(&threads, "threads", "t", 4, "Number of threads for image conversion")
 	allCmd.Flags().IntVarP(&cpuLimit, "cpu-limit", "c", 0, "FFmpeg CPU thread limit for HEVC mode (0 means no limit)")
 	allCmd.Flags().BoolVar(&hevcMode, "hevc", false, "Use HEVC video conversion instead of MP4")
+	allCmd.Flags().BoolVar(&interpolate60FPS, "interpolate60fps", false, "Interpolate videos below 60fps to 60fps in MP4 mode (not supported with --hevc)")
 
 	// ---------- 注册命令 ----------
 	rootCmd.AddCommand(versionCmd)

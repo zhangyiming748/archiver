@@ -11,7 +11,7 @@ import (
 	"github.com/zhangyiming748/archive"
 )
 
-func FindVideoAndCovertImmediately(root string, fhd, force bool, cpuLimit int) {
+func FindVideoAndCovertImmediately(root string, fhd, force bool, cpuLimit int, interpolate60FPS bool) {
 	filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil // 忽略错误，继续遍历
@@ -19,7 +19,7 @@ func FindVideoAndCovertImmediately(root string, fhd, force bool, cpuLimit int) {
 		if !info.IsDir() {
 			absPath, _ := filepath.Abs(path)
 			if isVideo(absPath) {
-				archive.Convert2H265(absPath, fhd, force, cpuLimit)
+				archive.Convert2H265(absPath, fhd, force, cpuLimit, interpolate60FPS)
 			}
 		}
 		return nil

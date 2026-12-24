@@ -7,7 +7,7 @@ import (
 	"github.com/zhangyiming748/archive"
 )
 
-func FindVideoAndCovertMp4Immediately(root string, fhd, force bool, limit int) {
+func FindVideoAndCovertMp4Immediately(root string, fhd, force bool, limit int, interpolate60FPS bool) {
 	count := 0
 	filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -16,7 +16,7 @@ func FindVideoAndCovertMp4Immediately(root string, fhd, force bool, limit int) {
 		if !info.IsDir() {
 			absPath, _ := filepath.Abs(path)
 			if isVideo(absPath) {
-				if archive.Convert2H265MP4(absPath, fhd, force) {
+				if archive.Convert2H265MP4(absPath, fhd, force, interpolate60FPS) {
 					count++
 				}
 				// limit 大于 0 时限制处理数量，等于 0 时处理所有视频
